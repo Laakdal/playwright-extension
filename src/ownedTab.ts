@@ -1,5 +1,6 @@
 /**
  * Copyright (c) Microsoft Corporation.
+ * Copyright (c) Laakdal.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,12 +18,28 @@
 
 import type { ClientSession } from './clientSession';
 
-const NON_DEBUGGABLE_SCHEMES = ['chrome:', 'edge:', 'devtools:'];
+const NON_DEBUGGABLE_SCHEMES = ['chrome:', 'edge:', 'devtools:', 'chrome-extension:'];
 const REANNOUNCE_DELAY_MS = 150;
 const REANNOUNCE_COOLDOWN_MS = 3000;
 
+// A tab that is still loading has no URL yet.
 export function isDebuggableUrl(url: string | undefined): boolean {
-  return !NON_DEBUGGABLE_SCHEMES.some(scheme => url?.startsWith(scheme));
+  if (!url)
+    return true;
+  const protocol = parseUrl(url)?.protocol;
+  return protocol !== undefined && !NON_DEBUGGABLE_SCHEMES.includes(protocol);
+}
+
+export function isExtensionUrl(url: string): boolean {
+  return parseUrl(url)?.protocol === 'chrome-extension:';
+}
+
+function parseUrl(url: string): URL | undefined {
+  try {
+    return new URL(url);
+  } catch {
+    return undefined;
+  }
 }
 
 export class OwnedTab {
@@ -40,10 +57,23 @@ export class OwnedTab {
   }
 
   async attach(requiredVersion: string): Promise<void> {
+    const tab = await chrome.tabs.get(this.tabId);
+    if (!isDebuggableUrl(tab.url) || !isDebuggableUrl(tab.pendingUrl))
+      throw new Error(`Tab ${this.tabId} shows a page that the client cannot debug`);
     await chrome.debugger.attach({ tabId: this.tabId }, requiredVersion);
+    // Chrome shows a page from the back/forward cache before any navigation event, so history.back() would give
+    // the client an extension page before the tab can be detached.
+    const history = await this.sendCommand(undefined, 'Page.getNavigationHistory').catch(async error => {
+      await this._detachDebugger();
+      throw error;
+    }) as { entries: { url: string }[] };
     if (this._disposed) {
       await this._detachDebugger();
       throw new Error(`Tab ${this.tabId} is not owned by this client`);
+    }
+    if (history.entries.some(entry => isExtensionUrl(entry.url))) {
+      await this._detachDebugger();
+      throw new Error(`Tab ${this.tabId} has an extension page in its history`);
     }
     this._setAttached(true);
   }
@@ -62,6 +92,13 @@ export class OwnedTab {
   }
 
   didNavigate(tab: chrome.tabs.Tab): void {
+    if (this._attached && !isDebuggableUrl(tab.url)) {
+      this._setAttached(false);
+      // Chrome does not report the detach of the extension itself.
+      this.session.tabDetached(this.tabId);
+      void this._detachDebugger();
+      return;
+    }
     // Chrome resets the badge of a tab on navigation.
     if (this._attached)
       showBadge(this.tabId, true);
