@@ -1,0 +1,194 @@
+/**
+ * Copyright (c) Laakdal.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { expect, test } from './harness';
+import type { ChromeState } from './harness';
+
+function newTabs(before: ChromeState, after: ChromeState) {
+  return after.tabs.filter(tab => !before.tabs.some(old => old.id === tab.id));
+}
+
+function groupOf(state: ChromeState, groupId: number) {
+  return state.groups.find(group => group.id === groupId);
+}
+
+test('a valid token connects with no click and one new tab in a client group', async ({ chrome, cli }) => {
+  const before = await chrome.state();
+  const session = cli.session();
+
+  const result = await cli.attach(session, { token: await chrome.token() }).done;
+
+  expect(result.code).toBe(0);
+  expect(result.durationMs).toBeLessThan(10_000);
+  await expect.poll(() => chrome.connectPage()).toBeUndefined();
+  const after = await chrome.state();
+  const added = newTabs(before, after);
+  expect(added).toHaveLength(1);
+  const group = groupOf(after, added[0].groupId);
+  expect(group?.title).toBe(session);
+  expect(group?.color).not.toBe('grey');
+});
+
+test('no token shows the picker and Allow, and attach waits for the click', async ({ chrome, cli, site }) => {
+  await chrome.openUserTab(site.pageUrl('picker-marker'));
+  const run = cli.attach(cli.session());
+  let finished = false;
+  void run.done.then(() => finished = true);
+
+  await expect.poll(() => chrome.connectPage()).toBeDefined();
+  const page = (await chrome.connectPage())!;
+  await expect(page.getByRole('button', { name: 'Allow' })).toBeVisible();
+  await expect(page.getByText('Select one tab group or some tabs')).toBeVisible();
+  await expect(page.getByText('picker-marker', { exact: true })).toBeVisible();
+  expect(finished).toBe(false);
+
+  await page.getByRole('button', { name: 'Allow' }).click();
+  expect((await run.done).code).toBe(0);
+});
+
+test('a wrong token is refused without a picker', async ({ chrome, cli }) => {
+  const result = await cli.attach(cli.session(), { token: 'not-the-token', connectTimeoutMs: 5_000 }).done;
+
+  expect(result.code).not.toBe(0);
+  await expect.poll(() => chrome.connectPageText()).toContain('Invalid token provided.');
+  const page = (await chrome.connectPage())!;
+  await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
+  await expect(page.getByText('Select one tab group or some tabs')).toHaveCount(0);
+});
+
+test('a rotated token refuses the old token and accepts the new one', async ({ chrome, cli }) => {
+  const oldToken = await chrome.token();
+  const newToken = await chrome.rotateToken();
+  expect(newToken).not.toBe(oldToken);
+
+  const refused = await cli.attach(cli.session(), { token: oldToken, connectTimeoutMs: 5_000 }).done;
+  expect(refused.code).not.toBe(0);
+  await expect.poll(() => chrome.connectPageText()).toContain('Invalid token provided.');
+
+  const connected = await cli.attach(cli.session(), { token: newToken }).done;
+  expect(connected.code).toBe(0);
+});
+
+test.describe('resume', () => {
+  test('continues in the free grey group that the session left behind', async ({ chrome, cli, site }) => {
+    const session = cli.session();
+    const token = await chrome.token();
+    expect((await cli.attach(session, { token }).done).code).toBe(0);
+    await cli.run(session, 'goto', site.pageUrl('resume-marker'));
+
+    await cli.detach(session, { closeTabs: false });
+
+    const left = await chrome.state();
+    const marker = left.tabs.find(tab => tab.title === 'resume-marker');
+    expect(marker).toBeDefined();
+    expect(groupOf(left, marker!.groupId)).toMatchObject({ title: session, color: 'grey' });
+
+    expect((await cli.attach(session, { token, resume: true }).done).code).toBe(0);
+    expect((await cli.run(session, 'tab-list')).output).toContain('resume-marker');
+  });
+
+  test('starts a blank tab when two free grey groups have the session title', async ({ chrome, cli, site }) => {
+    const session = cli.session();
+    const token = await chrome.token();
+    for (const title of ['ambiguous-one', 'ambiguous-two']) {
+      expect((await cli.attach(session, { token }).done).code).toBe(0);
+      await cli.run(session, 'goto', site.pageUrl(title));
+      await cli.detach(session, { closeTabs: false });
+    }
+    const left = await chrome.state();
+    expect(left.groups.filter(group => group.title === session && group.color === 'grey')).toHaveLength(2);
+
+    expect((await cli.attach(session, { token, resume: true }).done).code).toBe(0);
+
+    const tabList = (await cli.run(session, 'tab-list')).output;
+    expect(tabList).not.toContain('ambiguous-one');
+    expect(tabList).not.toContain('ambiguous-two');
+    const after = await chrome.state();
+    for (const title of ['ambiguous-one', 'ambiguous-two']) {
+      const tab = after.tabs.find(t => t.title === title)!;
+      expect(groupOf(after, tab.groupId)).toMatchObject({ title: session, color: 'grey' });
+    }
+  });
+
+  test('ignores a user group that is not grey', async ({ chrome, cli, site }) => {
+    const session = cli.session();
+    await chrome.createUserGroup({ title: session, color: 'blue', url: site.pageUrl('user-group-marker') });
+
+    expect((await cli.attach(session, { token: await chrome.token(), resume: true }).done).code).toBe(0);
+
+    expect((await cli.run(session, 'tab-list')).output).not.toContain('user-group-marker');
+    const after = await chrome.state();
+    const tab = after.tabs.find(t => t.title === 'user-group-marker')!;
+    expect(groupOf(after, tab.groupId)).toMatchObject({ title: session, color: 'blue' });
+  });
+});
+
+test.describe('background', () => {
+  test('leaves the active user tab active', async ({ chrome, cli, site }) => {
+    const userTab = await chrome.openUserTab(site.pageUrl('user-tab'));
+    const before = await chrome.state();
+
+    const result = await cli.attach(cli.session(), { token: await chrome.token(), background: true }).done;
+
+    expect(result.code).toBe(0);
+    const after = await chrome.state();
+    const added = newTabs(before, after);
+    expect(added).toHaveLength(1);
+    expect(after.tabs.find(t => t.id === userTab)?.active).toBe(true);
+    expect(added[0].active).toBe(false);
+  });
+
+  test('without it, the session tab becomes active', async ({ chrome, cli, site }) => {
+    await chrome.openUserTab(site.pageUrl('user-tab'));
+    const before = await chrome.state();
+
+    const result = await cli.attach(cli.session(), { token: await chrome.token() }).done;
+
+    expect(result.code).toBe(0);
+    const added = newTabs(before, await chrome.state());
+    expect(added).toHaveLength(1);
+    expect(added[0].active).toBe(true);
+  });
+});
+
+test.describe('detach', () => {
+  test('with close-tabs closes the session tabs and keeps the user tab', async ({ chrome, cli, site }) => {
+    const userTab = await chrome.openUserTab(site.pageUrl('user-tab'));
+    const before = await chrome.state();
+    const session = cli.session();
+    expect((await cli.attach(session, { token: await chrome.token() }).done).code).toBe(0);
+    expect(newTabs(before, await chrome.state())).toHaveLength(1);
+
+    await cli.detach(session, { closeTabs: true });
+
+    const after = await chrome.state();
+    expect(newTabs(before, after)).toHaveLength(0);
+    expect(after.tabs.some(t => t.id === userTab)).toBe(true);
+  });
+
+  test('keeps the session tab in a grey group', async ({ chrome, cli }) => {
+    const before = await chrome.state();
+    const session = cli.session();
+    expect((await cli.attach(session, { token: await chrome.token() }).done).code).toBe(0);
+
+    await cli.detach(session, { closeTabs: false });
+
+    const after = await chrome.state();
+    const added = newTabs(before, after);
+    expect(added).toHaveLength(1);
+    expect(groupOf(after, added[0].groupId)).toMatchObject({ title: session, color: 'grey' });
+  });
+});
