@@ -21,6 +21,8 @@ Never commit to `main` directly. Work on a branch and open a PR against `main` o
 
 Semantic commit messages: `label(scope): description`. Labels: `fix`, `feat`, `chore`, `docs`, `test`, `devops`.
 
+PRs are squash-merged: the PR title becomes the commit title on `main`, with ` (#N)` appended by GitHub, and the PR description becomes its body. So write the PR title in the same `label(scope): description` form. When the PR resolves an issue, put `Fixes #N` in the PR description.
+
 ## Agent skills
 
 ### Issue tracker
