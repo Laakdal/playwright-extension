@@ -1,0 +1,43 @@
+{
+  "name": "@playwright/extension",
+  "version": "0.7.0",
+  "description": "Playwright Browser Extension",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Laakdal/playwright-extension.git"
+  },
+  "homepage": "https://playwright.dev",
+  "engines": {
+    "node": ">=20"
+  },
+  "author": {
+    "name": "Laakdal"
+  },
+  "license": "Apache-2.0",
+  "scripts": {
+    "eslint": "eslint --cache",
+    "build": "vite build",
+    "watch": "vite build --watch --minify=false",
+    "tsc": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "5.10.0",
+    "@types/chrome": "0.2.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "@vitejs/plugin-react": "6.0.3",
+    "eslint": "9.39.4",
+    "eslint-plugin-import": "2.32.0",
+    "eslint-plugin-notice": "1.0.0",
+    "typescript": "6.0.3",
+    "vite": "8.1.6",
+    "vite-plugin-static-copy": "3.4.0"
+  },
+  "dependencies": {
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  }
+}
