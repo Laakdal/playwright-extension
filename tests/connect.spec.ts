@@ -34,7 +34,7 @@ test('a valid token connects with no click and one new tab in a client group', a
   expect(result.code).toBe(0);
   expect(result.durationMs).toBeLessThan(10_000);
   await expect.poll(() => chrome.connectPage()).toBeUndefined();
-  const after = await chrome.state();
+  const after = await chrome.waitForState(state => newTabs(before, state).some(tab => groupOf(state, tab.groupId)));
   const added = newTabs(before, after);
   expect(added).toHaveLength(1);
   const group = groupOf(after, added[0].groupId);
@@ -49,7 +49,7 @@ test('no token shows the picker and Allow, and attach waits for the click', asyn
   void run.done.then(() => finished = true);
 
   await expect.poll(() => chrome.connectPage()).toBeDefined();
-  const page = (await chrome.connectPage())!;
+  const page = chrome.connectPage()!;
   await expect(page.getByRole('button', { name: 'Allow' })).toBeVisible();
   await expect(page.getByText('Select one tab group or some tabs')).toBeVisible();
   await expect(page.getByText('picker-marker', { exact: true })).toBeVisible();
@@ -64,7 +64,7 @@ test('a wrong token is refused without a picker', async ({ chrome, cli }) => {
 
   expect(result.code).not.toBe(0);
   await expect.poll(() => chrome.connectPageText()).toContain('Invalid token provided.');
-  const page = (await chrome.connectPage())!;
+  const page = chrome.connectPage()!;
   await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
   await expect(page.getByText('Select one tab group or some tabs')).toHaveCount(0);
 });
@@ -91,7 +91,7 @@ test.describe('resume', () => {
 
     await cli.detach(session, { closeTabs: false });
 
-    const left = await chrome.state();
+    const left = await chrome.waitForState(state => state.groups.some(group => group.title === session && group.color === 'grey'));
     const marker = left.tabs.find(tab => tab.title === 'resume-marker');
     expect(marker).toBeDefined();
     expect(groupOf(left, marker!.groupId)).toMatchObject({ title: session, color: 'grey' });
@@ -107,6 +107,7 @@ test.describe('resume', () => {
       expect((await cli.attach(session, { token }).done).code).toBe(0);
       await cli.run(session, 'goto', site.pageUrl(title));
       await cli.detach(session, { closeTabs: false });
+      await chrome.waitForState(state => state.groups.every(group => group.title !== session || group.color === 'grey'));
     }
     const left = await chrome.state();
     expect(left.groups.filter(group => group.title === session && group.color === 'grey')).toHaveLength(2);
@@ -144,6 +145,8 @@ test.describe('background', () => {
     const result = await cli.attach(cli.session(), { token: await chrome.token(), background: true }).done;
 
     expect(result.code).toBe(0);
+    // Activation, when it happens, comes after attach returns, so give it time to show up.
+    await new Promise(resolve => setTimeout(resolve, 1_000));
     const after = await chrome.state();
     const added = newTabs(before, after);
     expect(added).toHaveLength(1);
@@ -158,7 +161,7 @@ test.describe('background', () => {
     const result = await cli.attach(cli.session(), { token: await chrome.token() }).done;
 
     expect(result.code).toBe(0);
-    const added = newTabs(before, await chrome.state());
+    const added = newTabs(before, await chrome.waitForState(state => newTabs(before, state).some(tab => tab.active)));
     expect(added).toHaveLength(1);
     expect(added[0].active).toBe(true);
   });
@@ -174,7 +177,7 @@ test.describe('detach', () => {
 
     await cli.detach(session, { closeTabs: true });
 
-    const after = await chrome.state();
+    const after = await chrome.waitForState(state => newTabs(before, state).length === 0);
     expect(newTabs(before, after)).toHaveLength(0);
     expect(after.tabs.some(t => t.id === userTab)).toBe(true);
   });
@@ -186,7 +189,7 @@ test.describe('detach', () => {
 
     await cli.detach(session, { closeTabs: false });
 
-    const after = await chrome.state();
+    const after = await chrome.waitForState(state => state.groups.some(group => group.title === session && group.color === 'grey'));
     const added = newTabs(before, after);
     expect(added).toHaveLength(1);
     expect(groupOf(after, added[0].groupId)).toMatchObject({ title: session, color: 'grey' });

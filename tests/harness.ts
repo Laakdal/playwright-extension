@@ -137,13 +137,19 @@ export class ThrowawayBrowser {
     return { ...state, tabs: state.tabs.filter(t => t.id !== this._observerTabId) };
   }
 
-  async connectPage(): Promise<Page | undefined> {
+  async waitForState(predicate: (state: ChromeState) => boolean): Promise<ChromeState> {
+    let state = await this.state();
+    await expect.poll(async () => predicate(state = await this.state())).toBe(true);
+    return state;
+  }
+
+  connectPage(): Page | undefined {
     const prefix = `chrome-extension://${extensionId}/connect.html`;
     return this._cdp.contexts()[0].pages().find(p => p.url().startsWith(prefix));
   }
 
   async connectPageText(): Promise<string | undefined> {
-    const page = await this.connectPage();
+    const page = this.connectPage();
     return await page?.locator('body').innerText().catch(() => undefined);
   }
 
@@ -204,23 +210,20 @@ function removeDir(dir: string) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 
-const optionEnv: { [K in keyof AttachOptions]-?: (value: NonNullable<AttachOptions[K]>) => Record<string, string> } = {
-  token: value => ({ PLAYWRIGHT_MCP_EXTENSION_TOKEN: value }),
-  background: value => value ? { PLAYWRIGHT_MCP_BACKGROUND: '1' } : ({} as Record<string, string>),
-  resume: value => value ? { PLAYWRIGHT_MCP_RESUME_SESSION: '1' } : ({} as Record<string, string>),
-  connectTimeoutMs: value => ({ PWTEST_EXTENSION_CONNECT_TIMEOUT: String(value) }),
-};
-
 function cliEnv(options: AttachOptions): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (/^(PLAYWRIGHT_MCP_|PWTEST_EXTENSION_)/.test(key))
       delete env[key];
   }
-  for (const [name, value] of Object.entries(options)) {
-    if (value !== undefined)
-      Object.assign(env, (optionEnv as Record<string, (v: unknown) => Record<string, string>>)[name](value));
-  }
+  if (options.token)
+    env.PLAYWRIGHT_MCP_EXTENSION_TOKEN = options.token;
+  if (options.background)
+    env.PLAYWRIGHT_MCP_BACKGROUND = '1';
+  if (options.resume)
+    env.PLAYWRIGHT_MCP_RESUME_SESSION = '1';
+  if (options.connectTimeoutMs)
+    env.PWTEST_EXTENSION_CONNECT_TIMEOUT = String(options.connectTimeoutMs);
   return env;
 }
 
@@ -258,7 +261,7 @@ export class Cli {
 
   async dispose() {
     for (const session of this._sessions)
-      await this.detach(session, { closeTabs: false }).catch(() => {});
+      await this.detach(session, { closeTabs: false });
     for (const child of this._running)
       killTree(child);
   }
