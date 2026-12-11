@@ -58,7 +58,7 @@ async function sleep(ms: number) {
 }
 
 export class ThrowawayBrowser {
-  readonly endpoint: string;
+  readonly _endpoint: string;
   private _profileDir: string;
   private _process: ReturnType<typeof spawn>;
   private _cdp: Browser;
@@ -71,10 +71,10 @@ export class ThrowawayBrowser {
     this._cdp = cdp;
     this._observer = observer;
     this._observerTabId = observerTabId;
-    this.endpoint = `extension://chromium?executablePath=${encodeURIComponent(executablePath)}&userDataDir=${encodeURIComponent(profileDir)}`;
+    this._endpoint = `extension://chromium?executablePath=${encodeURIComponent(executablePath)}&userDataDir=${encodeURIComponent(profileDir)}`;
   }
 
-  static async launch(): Promise<ThrowawayBrowser> {
+  static async _launch(): Promise<ThrowawayBrowser> {
     const executablePath = chromium.executablePath();
     if (!fs.existsSync(executablePath))
       throw new Error(`Playwright's Chromium is not installed (expected ${executablePath}). Run "npx playwright install chromium".`);
@@ -174,7 +174,7 @@ export class ThrowawayBrowser {
     }, options);
   }
 
-  async close() {
+  async _close() {
     await this._cdp.close().catch(() => {});
     killTree(this._process);
     removeDir(this._profileDir);
@@ -210,34 +210,21 @@ function removeDir(dir: string) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 
-function cliEnv(options: AttachOptions): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (/^(PLAYWRIGHT_MCP_|PWTEST_EXTENSION_)/.test(key))
-      delete env[key];
-  }
-  if (options.token)
-    env.PLAYWRIGHT_MCP_EXTENSION_TOKEN = options.token;
-  if (options.background)
-    env.PLAYWRIGHT_MCP_BACKGROUND = '1';
-  if (options.resume)
-    env.PLAYWRIGHT_MCP_RESUME_SESSION = '1';
-  if (options.connectTimeoutMs)
-    env.PWTEST_EXTENSION_CONNECT_TIMEOUT = String(options.connectTimeoutMs);
-  return env;
-}
+type LogEntry = { command: string, output: string, exit: string };
 
 export class Cli {
-  readonly log: string[] = [];
   private _browser: ThrowawayBrowser;
   private _cwd: string;
   private _sessions = new Set<string>();
   private _running = new Set<ReturnType<typeof spawn>>();
   private _secrets = new Set<string>();
+  private _log: LogEntry[] = [];
 
   constructor(browser: ThrowawayBrowser, cwd: string) {
     this._browser = browser;
     this._cwd = cwd;
+    // A .playwright folder makes cwd the CLI's workspace, so its daemons and their pipe names belong to this client alone.
+    fs.mkdirSync(path.join(cwd, '.playwright'), { recursive: true });
   }
 
   session(): string {
@@ -248,43 +235,70 @@ export class Cli {
     this._sessions.add(session);
     if (options.token)
       this._secrets.add(options.token);
-    return { done: this._spawn(['attach', `--cdp=${this._browser.endpoint}`, `--session=${session}`], cliEnv(options)) };
+    return { done: this._spawn(['attach', `--cdp=${this._browser._endpoint}`, `--session=${session}`], options) };
   }
 
   async run(session: string, ...args: string[]): Promise<CliResult> {
-    return await this._spawn([`-s=${session}`, ...args], cliEnv({}));
+    return await this._spawn([`-s=${session}`, ...args], {});
   }
 
   async detach(session: string, options: { closeTabs: boolean }): Promise<CliResult> {
     return await this.run(session, 'detach', ...(options.closeTabs ? ['--close-tabs'] : []));
   }
 
-  async dispose() {
+  async _dispose() {
     for (const session of this._sessions)
       await this.detach(session, { closeTabs: false });
     for (const child of this._running)
       killTree(child);
   }
 
-  private _spawn(args: string[], env: NodeJS.ProcessEnv): Promise<CliResult & { durationMs: number }> {
+  _logText(): string {
+    let text = this._log.map(entry => `$ playwright-cli ${entry.command}\n[${entry.exit}]\n${entry.output}`).join('\n\n');
+    for (const secret of this._secrets)
+      text = text.split(secret).join('<token>');
+    return text;
+  }
+
+  // Starts from a clean environment: the real one can hold the user's own token and CLI settings.
+  private _env(options: AttachOptions): NodeJS.ProcessEnv {
+    const env = { ...process.env };
+    for (const key of Object.keys(env)) {
+      if (/^(PLAYWRIGHT_MCP_|PWTEST_)/.test(key))
+        delete env[key];
+    }
+    env.PWTEST_CLI_GLOBAL_CONFIG = this._cwd;
+    env.PWTEST_DAEMON_SESSION_DIR = path.join(this._cwd, 'daemon');
+    env.NO_UPDATE_NOTIFIER = '1';
+    if (options.token)
+      env.PLAYWRIGHT_MCP_EXTENSION_TOKEN = options.token;
+    if (options.background)
+      env.PLAYWRIGHT_MCP_BACKGROUND = '1';
+    if (options.resume)
+      env.PLAYWRIGHT_MCP_RESUME_SESSION = '1';
+    if (options.connectTimeoutMs)
+      env.PWTEST_EXTENSION_CONNECT_TIMEOUT = String(options.connectTimeoutMs);
+    return env;
+  }
+
+  private _spawn(args: string[], options: AttachOptions): Promise<CliResult & { durationMs: number }> {
     const start = Date.now();
-    const child = spawn(process.execPath, [cliScript, ...args], { cwd: this._cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const entry: LogEntry = { command: args.map(a => a.replace(/^--cdp=.*/, '--cdp=<endpoint>')).join(' '), output: '', exit: 'still running' };
+    this._log.push(entry);
+    const child = spawn(process.execPath, [cliScript, ...args], { cwd: this._cwd, env: this._env(options), stdio: ['ignore', 'pipe', 'pipe'] });
     this._running.add(child);
-    let output = '';
-    child.stdout.on('data', d => output += d);
-    child.stderr.on('data', d => output += d);
+    child.stdout.on('data', d => entry.output += d);
+    child.stderr.on('data', d => entry.output += d);
     return new Promise(resolve => {
       const finish = (code: number | null) => {
         this._running.delete(child);
-        for (const secret of this._secrets)
-          output = output.split(secret).join('<token>');
         const durationMs = Date.now() - start;
-        this.log.push(`$ playwright-cli ${args.map(a => a.replace(/^--cdp=.*/, '--cdp=<endpoint>')).join(' ')}\n[exit ${code}, ${durationMs} ms]\n${output}`);
-        resolve({ code, output, durationMs });
+        entry.exit = `exit ${code}, ${durationMs} ms`;
+        resolve({ code, output: entry.output, durationMs });
       };
       child.on('close', finish);
       child.on('error', e => {
-        output += String(e);
+        entry.output += String(e);
         finish(null);
       });
     });
@@ -293,11 +307,11 @@ export class Cli {
 
 export type Site = { pageUrl(title: string): string };
 
-export const test = base.extend<{ chrome: ThrowawayBrowser, cli: Cli, site: Site, diagnostics: void }>({
+export const test = base.extend<{ chrome: ThrowawayBrowser, cli: Cli, secondCli: Cli, site: Site, diagnostics: void }>({
   chrome: async ({}, use) => {
-    const browser = await ThrowawayBrowser.launch();
+    const browser = await ThrowawayBrowser._launch();
     await use(browser);
-    await browser.close();
+    await browser._close();
   },
 
   site: async ({}, use) => {
@@ -313,18 +327,26 @@ export const test = base.extend<{ chrome: ThrowawayBrowser, cli: Cli, site: Site
   },
 
   cli: async ({ chrome }, use, testInfo) => {
-    const cli = new Cli(chrome, testInfo.outputPath());
+    const cli = new Cli(chrome, testInfo.outputPath('cli'));
     await use(cli);
-    await cli.dispose();
+    await cli._dispose();
   },
 
-  diagnostics: [async ({ chrome, cli }, use, testInfo) => {
+  // A second client with its own session registry, so it can use the same session name as `cli`.
+  secondCli: async ({ chrome }, use, testInfo) => {
+    const cli = new Cli(chrome, testInfo.outputPath('second-cli'));
+    await use(cli);
+    await cli._dispose();
+  },
+
+  diagnostics: [async ({ chrome, cli, secondCli }, use, testInfo) => {
     await use();
     if (testInfo.status === testInfo.expectedStatus)
       return;
     await testInfo.attach('connect-page-text', { body: (await chrome.connectPageText()) ?? '(no connect page open)', contentType: 'text/plain' });
-    await testInfo.attach('chrome-state', { body: JSON.stringify(await chrome.state().catch(e => String(e)), null, 2), contentType: 'application/json' });
-    await testInfo.attach('cli-log', { body: cli.log.join('\n\n'), contentType: 'text/plain' });
+    await testInfo.attach('chrome-state', { body: JSON.stringify(await chrome.state().catch(e => String(e)), null, 2), contentType: 'text/plain' });
+    await testInfo.attach('cli-log', { body: cli._logText(), contentType: 'text/plain' });
+    await testInfo.attach('second-cli-log', { body: secondCli._logText(), contentType: 'text/plain' });
   }, { auto: true }],
 });
 

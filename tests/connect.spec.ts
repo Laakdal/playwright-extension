@@ -15,7 +15,7 @@
  */
 
 import { expect, test } from './harness';
-import type { ChromeState } from './harness';
+import type { ChromeState, Cli } from './harness';
 
 function newTabs(before: ChromeState, after: ChromeState) {
   return after.tabs.filter(tab => !before.tabs.some(old => old.id === tab.id));
@@ -25,7 +25,22 @@ function groupOf(state: ChromeState, groupId: number) {
   return state.groups.find(group => group.id === groupId);
 }
 
-test('a valid token connects with no click and one new tab in a client group', async ({ chrome, cli }) => {
+function hasGreyGroup(state: ChromeState, title: string) {
+  return state.groups.some(group => group.title === title && group.color === 'grey');
+}
+
+async function tabList(cli: Cli, session: string): Promise<string> {
+  const result = await cli.run(session, 'tab-list');
+  expect(result.code).toBe(0);
+  return result.output;
+}
+
+function expectOnlyBlankTab(tabListOutput: string) {
+  expect(tabListOutput).toContain('- 0: (current) [](about:blank)');
+  expect(tabListOutput).not.toContain('- 1:');
+}
+
+test('a valid token connects with no click and one new blank tab in a client group', async ({ chrome, cli }) => {
   const before = await chrome.state();
   const session = cli.session();
 
@@ -37,6 +52,7 @@ test('a valid token connects with no click and one new tab in a client group', a
   const after = await chrome.waitForState(state => newTabs(before, state).some(tab => groupOf(state, tab.groupId)));
   const added = newTabs(before, after);
   expect(added).toHaveLength(1);
+  expect(added[0].url).toBe('about:blank');
   const group = groupOf(after, added[0].groupId);
   expect(group?.title).toBe(session);
   expect(group?.color).not.toBe('grey');
@@ -91,13 +107,32 @@ test.describe('resume', () => {
 
     await cli.detach(session, { closeTabs: false });
 
-    const left = await chrome.waitForState(state => state.groups.some(group => group.title === session && group.color === 'grey'));
+    const left = await chrome.waitForState(state => hasGreyGroup(state, session));
     const marker = left.tabs.find(tab => tab.title === 'resume-marker');
     expect(marker).toBeDefined();
     expect(groupOf(left, marker!.groupId)).toMatchObject({ title: session, color: 'grey' });
 
     expect((await cli.attach(session, { token, resume: true }).done).code).toBe(0);
-    expect((await cli.run(session, 'tab-list')).output).toContain('resume-marker');
+
+    expect(await tabList(cli, session)).toContain('resume-marker');
+    const after = await chrome.waitForState(state => !hasGreyGroup(state, session));
+    expect(groupOf(after, after.tabs.find(tab => tab.title === 'resume-marker')!.groupId)?.title).toBe(session);
+  });
+
+  test('without a token, shows the picker instead of taking the grey group', async ({ chrome, cli }) => {
+    const session = cli.session();
+    expect((await cli.attach(session, { token: await chrome.token() }).done).code).toBe(0);
+    await cli.detach(session, { closeTabs: false });
+    await chrome.waitForState(state => hasGreyGroup(state, session));
+
+    const run = cli.attach(session, { resume: true });
+    let finished = false;
+    void run.done.then(() => finished = true);
+
+    await expect.poll(() => chrome.connectPage()).toBeDefined();
+    await expect(chrome.connectPage()!.getByRole('button', { name: 'Allow' })).toBeVisible();
+    expect(finished).toBe(false);
+    expect(hasGreyGroup(await chrome.state(), session)).toBe(true);
   });
 
   test('starts a blank tab when two free grey groups have the session title', async ({ chrome, cli, site }) => {
@@ -114,9 +149,7 @@ test.describe('resume', () => {
 
     expect((await cli.attach(session, { token, resume: true }).done).code).toBe(0);
 
-    const tabList = (await cli.run(session, 'tab-list')).output;
-    expect(tabList).not.toContain('ambiguous-one');
-    expect(tabList).not.toContain('ambiguous-two');
+    expectOnlyBlankTab(await tabList(cli, session));
     const after = await chrome.state();
     for (const title of ['ambiguous-one', 'ambiguous-two']) {
       const tab = after.tabs.find(t => t.title === title)!;
@@ -130,23 +163,38 @@ test.describe('resume', () => {
 
     expect((await cli.attach(session, { token: await chrome.token(), resume: true }).done).code).toBe(0);
 
-    expect((await cli.run(session, 'tab-list')).output).not.toContain('user-group-marker');
+    expectOnlyBlankTab(await tabList(cli, session));
     const after = await chrome.state();
     const tab = after.tabs.find(t => t.title === 'user-group-marker')!;
     expect(groupOf(after, tab.groupId)).toMatchObject({ title: session, color: 'blue' });
   });
+
+  test('never takes the group of a session that is still connected', async ({ chrome, cli, secondCli, site }) => {
+    const session = cli.session();
+    const token = await chrome.token();
+    expect((await cli.attach(session, { token }).done).code).toBe(0);
+    await cli.run(session, 'goto', site.pageUrl('live-marker'));
+
+    expect((await secondCli.attach(session, { token, resume: true }).done).code).toBe(0);
+
+    expectOnlyBlankTab(await tabList(secondCli, session));
+    expect(await tabList(cli, session)).toContain('live-marker');
+    const after = await chrome.state();
+    const tab = after.tabs.find(t => t.title === 'live-marker')!;
+    expect(groupOf(after, tab.groupId)?.color).not.toBe('grey');
+  });
 });
 
 test.describe('background', () => {
-  test('leaves the active user tab active', async ({ chrome, cli, site }) => {
+  test('leaves the active user tab active, also after a command that brings the tab to front', async ({ chrome, cli, site }) => {
     const userTab = await chrome.openUserTab(site.pageUrl('user-tab'));
     const before = await chrome.state();
+    const session = cli.session();
 
-    const result = await cli.attach(cli.session(), { token: await chrome.token(), background: true }).done;
-
+    const result = await cli.attach(session, { token: await chrome.token(), background: true }).done;
     expect(result.code).toBe(0);
-    // Activation, when it happens, comes after attach returns, so give it time to show up.
-    await new Promise(resolve => setTimeout(resolve, 1_000));
+    expect((await cli.run(session, 'tab-select', '0')).code).toBe(0);
+
     const after = await chrome.state();
     const added = newTabs(before, after);
     expect(added).toHaveLength(1);
@@ -173,7 +221,7 @@ test.describe('detach', () => {
     const before = await chrome.state();
     const session = cli.session();
     expect((await cli.attach(session, { token: await chrome.token() }).done).code).toBe(0);
-    expect(newTabs(before, await chrome.state())).toHaveLength(1);
+    await chrome.waitForState(state => newTabs(before, state).length === 1);
 
     await cli.detach(session, { closeTabs: true });
 
@@ -189,7 +237,7 @@ test.describe('detach', () => {
 
     await cli.detach(session, { closeTabs: false });
 
-    const after = await chrome.waitForState(state => state.groups.some(group => group.title === session && group.color === 'grey'));
+    const after = await chrome.waitForState(state => hasGreyGroup(state, session));
     const added = newTabs(before, after);
     expect(added).toHaveLength(1);
     expect(groupOf(after, added[0].groupId)).toMatchObject({ title: session, color: 'grey' });
