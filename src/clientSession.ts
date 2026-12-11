@@ -15,7 +15,7 @@
  */
 
 
-import { checkCdpMethod } from './cdpPolicy';
+import { checkCdpCommand, checkUrl } from './cdpPolicy';
 
 import type { ClientChannel } from './channel';
 import type { OwnedTab } from './ownedTab';
@@ -140,13 +140,16 @@ export class ClientSession {
           return {};
         break;
     }
-    checkCdpMethod(method);
+    const checkedParams = checkCdpCommand(method, params);
     const target = this._targetForSession(method, sessionId);
-    return await target.tab.sendCommand(target.sessionId === sessionId ? undefined : sessionId, method, params);
+    return await target.tab.sendCommand(target.sessionId === sessionId ? undefined : sessionId, method, checkedParams);
   }
 
   private async _createTarget(url: string | undefined, background: boolean | undefined): Promise<{ targetId: string }> {
-    const tab = await chrome.tabs.create({ url, active: !this.options.background && !background });
+    const tab = await chrome.tabs.create({
+      url: url === undefined ? undefined : checkUrl('Target.createTarget', url),
+      active: !this.options.background && !background,
+    });
     if (this._channel.closed)
       throw new Error('Client disconnected');
     // The response announces the tab to the client.
