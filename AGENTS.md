@@ -17,19 +17,15 @@ Non-exported classes have no naming convention.
 
 ## Commits
 
-Never commit to `main` directly. Work on a branch and open a PR against `main` on Laakdal/playwright-extension. This repo is a standalone fork: nothing is ever pushed or merged into microsoft/playwright.
+This is a one-person repo: commit straight to `main` and push. Do not open pull requests, even when a skill's workflow says to. This repo is a standalone fork: nothing is ever pushed or merged into microsoft/playwright.
 
-Semantic commit messages: `label(scope): description`. Labels: `fix`, `feat`, `chore`, `docs`, `test`, `devops`.
-
-PRs are squash-merged: the PR title becomes the commit title on `main`, with ` (#N)` appended by GitHub, and the PR description becomes its body. So write the PR title in the same `label(scope): description` form. When the PR resolves an issue, put `Fixes #N` in the PR description.
-
-PR description: use pstack's "Opening a PR" format and its `technical-writing` style. Because the description becomes the commit body on `main`, keep it short: `## Why`, `## What changed`, `## Verification`, and other headings only when they carry something. No screenshots or diagrams in the description; put those in a PR comment.
+Commit messages: one line, a plain imperative sentence that says what changed, such as `Keep clients out of the extension's own pages`. No `fix:`, `chore:` or other type labels. Add a short body, in pstack's `technical-writing` style, only when the reason for the change is not obvious from the line. When a commit resolves an issue, end the line with `(fixes #N)`.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and pull requests live on GitHub at Laakdal/playwright-extension. Pass `-R Laakdal/playwright-extension` on every `gh` command, and never open issues or PRs against microsoft/playwright. See `docs/agents/issue-tracker.md`.
+Issues live on GitHub at Laakdal/playwright-extension. Pass `-R Laakdal/playwright-extension` on every `gh` command, and never open issues or PRs against microsoft/playwright. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
