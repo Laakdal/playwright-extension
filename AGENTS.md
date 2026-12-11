@@ -23,6 +23,8 @@ Semantic commit messages: `label(scope): description`. Labels: `fix`, `feat`, `c
 
 PRs are squash-merged: the PR title becomes the commit title on `main`, with ` (#N)` appended by GitHub, and the PR description becomes its body. So write the PR title in the same `label(scope): description` form. When the PR resolves an issue, put `Fixes #N` in the PR description.
 
+PR description: use pstack's "Opening a PR" format and its `technical-writing` style. Because the description becomes the commit body on `main`, keep it short: `## Why`, `## What changed`, `## Verification`, and other headings only when they carry something. No screenshots or diagrams in the description; put those in a PR comment.
+
 ## Agent skills
 
 ### Issue tracker
