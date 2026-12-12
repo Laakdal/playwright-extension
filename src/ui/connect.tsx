@@ -57,7 +57,7 @@ function relayUrlError(relayUrl: string | null): string | undefined {
   try {
     const host = new URL(relayUrl).hostname;
     if (host !== '127.0.0.1' && host !== '[::1]')
-      return `Playwright extension only allows loopback connections (127.0.0.1 or [::1]). Received host: ${host}`;
+      return `Playwright Extension Fork only allows loopback connections (127.0.0.1 or [::1]). Received host: ${host}`;
   } catch (e) {
     return `Invalid mcpRelayUrl parameter in URL: ${relayUrl}. ${e}`;
   }
@@ -102,7 +102,7 @@ const ConnectApp: React.FC = () => {
         setStatus(versionError);
         return;
       }
-      setStatus({ type: 'connecting', message: `"${options.clientName}" is trying to connect to the Playwright Extension.` });
+      setStatus({ type: 'connecting', message: `"${options.clientName}" is trying to connect to the Playwright Extension Fork.` });
       await chrome.runtime.sendMessage<PageMessage>({ type: 'connectionRequested', mcpRelayUrl: relayUrl! });
 
       const token = params.get('token');
