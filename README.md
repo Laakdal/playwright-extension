@@ -1,18 +1,26 @@
-# Playwright Chrome Extension
+# Playwright Personal
 
-## Introduction
+Playwright Personal connects Playwright MCP and `playwright-cli` to tabs in your own Chrome, so an AI agent can work on sites where you are already logged in, with your cookies and sessions. It is a fork of Playwright's [`packages/extension`](https://github.com/microsoft/playwright/tree/main/packages/extension) that is not published to the Chrome Web Store.
 
-The Playwright Chrome Extension allows you to connect to pages in your existing browser and leverage the state of your default user profile. This means the AI assistant can interact with websites where you're already logged in, using your existing cookies, sessions, and browser state, providing a seamless experience without requiring separate authentication or setup.
+It differs from the upstream extension in these ways:
+
+- A client cannot reach the extension's own `chrome-extension://` pages, which would give it every tab.
+- **Allow** on the connect page still works after Chrome restarts the extension's service worker.
+- End-to-end tests run against `playwright-cli` in a throwaway Chromium.
 
 ## Prerequisites
 
-- Chrome/Edge/Chromium browser
+- Chrome, Edge or Chromium
 
-## Installation Steps
+## Installation
 
 ### Install the Extension
 
-Install [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) from the Chrome Web Store.
+1. Turn off or remove Playwright Extension from the Chrome Web Store, if you have it. Playwright Personal has the same extension ID (`mmlmfjhmonkocbjadbfplnigmagldckm`), so the two can't be loaded at once. Clients and tokens that work with the store version work with Playwright Personal.
+2. Download the zip from the [latest release](https://github.com/Laakdal/playwright-personal/releases/latest) and extract it to a folder you keep.
+3. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select that folder.
+
+To update, extract the new release over the same folder and click the reload icon of Playwright Personal in `chrome://extensions`.
 
 ### Configure Playwright MCP server
 
@@ -21,7 +29,7 @@ Configure Playwright MCP server to connect to the browser using the extension by
 ```json
 {
   "mcpServers": {
-    "playwright-extension": {
+    "playwright-personal": {
       "command": "npx",
       "args": [
         "@playwright/mcp@latest",
@@ -79,7 +87,7 @@ By default, you'll need to approve each connection when the MCP server tries to 
 ```json
 {
   "mcpServers": {
-    "playwright-extension": {
+    "playwright-personal": {
       "command": "npx",
       "args": [
         "@playwright/mcp@latest",
@@ -106,7 +114,7 @@ The connection is made to the `Default` profile. To connect to another profile, 
 ```json
 {
   "mcpServers": {
-    "playwright-extension": {
+    "playwright-personal": {
       "command": "npx",
       "args": [
         "@playwright/mcp@latest",
@@ -126,3 +134,14 @@ A URL can also tell the browser and the profile: `--cdp-endpoint "extension://ch
 ## Troubleshooting
 
 Chrome does not allow extensions to debug a page that contains a frame with a restricted URL, for example a page of another extension (`chrome-extension://`), a `chrome://` page, or a URL with a custom scheme. When such a frame loads, Chrome detaches the Playwright debugger. If the frame stays in the page, the tab is no longer available to the client. This often happens when another extension adds its own frame to every page. Disable that extension on the sites you automate, set its **Site access** to **On click**, or use a profile without it. Then navigate again.
+
+## Development
+
+```bash
+npm ci
+npm run build    # builds the extension into dist/
+npm test         # builds, then runs the end-to-end tests in a throwaway Chromium
+npm run eslint
+```
+
+The tests need Playwright's Chromium: `npx playwright install chromium`. To try a local build, load `dist/` with **Load unpacked**.

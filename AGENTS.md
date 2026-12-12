@@ -19,7 +19,7 @@ Non-exported classes have no naming convention.
 
 This is a one-person repo and a standalone fork: nothing is ever pushed or merged into microsoft/playwright.
 
-- Work on an issue: use a branch and open a PR against `main` on Laakdal/playwright-extension. Put `Fixes #N` in the PR description.
+- Work on an issue: use a branch and open a PR against `main` on Laakdal/playwright-personal. Put `Fixes #N` in the PR description.
 - Any other change: commit straight to `main` and push. Do not open a PR for it, even when a skill's workflow says to.
 
 Commit messages: one line, a plain imperative sentence that says what changed, such as `Keep clients out of the extension's own pages`. No `fix:`, `chore:` or other type labels. Add a short body, in pstack's `technical-writing` style, only when the reason for the change is not obvious from the line.
@@ -30,7 +30,7 @@ PRs are squash-merged: the PR title becomes the commit line on `main`, with ` (#
 
 ### Issue tracker
 
-Issues and pull requests live on GitHub at Laakdal/playwright-extension. Pass `-R Laakdal/playwright-extension` on every `gh` command, and never open issues or PRs against microsoft/playwright. See `docs/agents/issue-tracker.md`.
+Issues and pull requests live on GitHub at Laakdal/playwright-personal. Pass `-R Laakdal/playwright-personal` on every `gh` command, and never open issues or PRs against microsoft/playwright. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

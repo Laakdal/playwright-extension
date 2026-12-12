@@ -1,13 +1,13 @@
 {
-  "name": "@playwright/extension",
+  "name": "playwright-personal",
   "version": "0.7.0",
   "description": "Playwright Browser Extension",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Laakdal/playwright-extension.git"
+    "url": "git+https://github.com/Laakdal/playwright-personal.git"
   },
-  "homepage": "https://playwright.dev",
+  "homepage": "https://github.com/Laakdal/playwright-personal",
   "engines": {
     "node": ">=20"
   },

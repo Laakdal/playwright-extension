@@ -57,7 +57,7 @@ function relayUrlError(relayUrl: string | null): string | undefined {
   try {
     const host = new URL(relayUrl).hostname;
     if (host !== '127.0.0.1' && host !== '[::1]')
-      return `Playwright Extension Fork only allows loopback connections (127.0.0.1 or [::1]). Received host: ${host}`;
+      return `Playwright Personal only allows loopback connections (127.0.0.1 or [::1]). Received host: ${host}`;
   } catch (e) {
     return `Invalid mcpRelayUrl parameter in URL: ${relayUrl}. ${e}`;
   }
@@ -102,7 +102,7 @@ const ConnectApp: React.FC = () => {
         setStatus(versionError);
         return;
       }
-      setStatus({ type: 'connecting', message: `"${options.clientName}" is trying to connect to the Playwright Extension Fork.` });
+      setStatus({ type: 'connecting', message: `"${options.clientName}" is trying to connect to Playwright Personal.` });
       await chrome.runtime.sendMessage<PageMessage>({ type: 'connectionRequested', mcpRelayUrl: relayUrl! });
 
       const token = params.get('token');
@@ -245,12 +245,12 @@ const GroupItem: React.FC<{ group: CandidateGroup, checked: boolean, onClick: ()
 };
 
 const VersionMismatchError: React.FC<{ extensionVersion: string }> = ({ extensionVersion }) => {
-  const readmeUrl = 'https://github.com/microsoft/playwright/blob/main/packages/extension/README.md';
-  const chromeWebStoreUrl = 'https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm';
+  const readmeUrl = 'https://github.com/Laakdal/playwright-personal#installation';
+  const releasesUrl = 'https://github.com/Laakdal/playwright-personal/releases/latest';
   return (
     <div>
       Playwright client trying to connect requires newer extension version (current version: {extensionVersion}).{' '}
-      Update <a href={chromeWebStoreUrl} target='_blank' rel='noopener noreferrer'>Playwright Extension</a> from the Chrome Web Store to the latest version.{' '}
+      Update <a href={releasesUrl} target='_blank' rel='noopener noreferrer'>Playwright Personal</a> to the latest release.{' '}
       See <a href={readmeUrl} target='_blank' rel='noopener noreferrer'>installation instructions</a> for more details.
     </div>
   );

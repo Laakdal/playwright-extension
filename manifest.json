@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Playwright Extension Fork",
+  "name": "Playwright Personal",
   "version": "0.7.0",
   "description": "Connect your browser to AI agents through Playwright MCP server and CLI. Enables AI-driven web testing, debugging, and automation.",
   "permissions": [
@@ -18,7 +18,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Playwright Extension Fork",
+    "default_title": "Playwright Personal",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
