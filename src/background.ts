@@ -66,7 +66,7 @@ class Extension {
       case 'getCandidates':
         return await this._picker.candidates();
       case 'connect':
-        return await this._broker.connect(senderTabId!, message.options, message.selection);
+        return await this._broker.connect(senderTabId!, message.mcpRelayUrl, message.options, message.selection);
       case 'getStatus':
         return { sessions: this._broker.status() };
       case 'disconnect':

@@ -65,10 +65,8 @@ export class ConnectionBroker {
     await this._groups.ungroup(connectTabId);
   }
 
-  async connect(connectTabId: number, options: SessionOptions, selection: Selection): Promise<void> {
-    const relayUrl = this._relayUrls.get(connectTabId);
-    if (!relayUrl)
-      throw new Error('Pending client connection closed');
+  // The page sends the relay URL again, because a restarted service worker has lost the one from request().
+  async connect(connectTabId: number, relayUrl: string, options: SessionOptions, selection: Selection): Promise<void> {
     this._relayUrls.delete(connectTabId);
     this._registry.unreserve(connectTabId);
 
