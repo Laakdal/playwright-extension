@@ -312,15 +312,14 @@ The MCP server and the CLI use the same call (`tools/mcp/extensionContextFactory
 
 ## Tests
 
-The tests are in `tests/extension`. `harness.ts` has two actors: `user`, the person at the browser, and the clients that `connect()` and `connectWithToken()` start. `connectCDP()` connects as a client, to send CDP commands directly. `connectRelay()` does the same for protocol version 2.
+The upstream tests of `packages/extension` did not come with this fork. This repository has one end-to-end suite in `tests/`, for the handshake: `npm test` builds the extension and runs it with Playwright Test.
 
-| File | Subject |
+The suite tests the extension as a whole, from outside. `harness.ts` has three fixtures:
+
+| Fixture | What it owns |
 | --- | --- |
-| `extension.spec.ts` | Connect page, token, protocol versions, browser profile, `connectOverCDP` |
-| `client-lifecycle.spec.ts` | Clients that connect, leave, and take the tabs and groups of other clients |
-| `tab-grouping.spec.ts` | Group title and color, gray groups, clients without grouping |
-| `tab-dragging.spec.ts` | Drags between clients, free groups, new groups and windows |
-| `tab-management.spec.ts` | Tabs that the client opens, selects and closes; popups |
-| `protocol.spec.ts` | CDP targets, commands and events of a client. Events, owner checks and refused CDP methods of protocol version 2. |
-| `scheme-detach.spec.ts` | Debugger detach by Chrome |
-| `cli.spec.ts` | `attach --extension` from the CLI |
+| `chrome` | A Chromium from Playwright, started with the built extension and a new profile that is deleted after the test. It reads the token from the Manage clients page, and reads the tabs and tab groups with `chrome.tabs` and `chrome.tabGroups` on that page. |
+| `cli` | The `playwright-cli` sessions of the test. The CLI is the version pinned in `package.json`. It runs with an environment that has no `PLAYWRIGHT_MCP_*` variables of the user, and with its own config and session folders in the output of the test. |
+| `secondCli` | A second client with its own CLI workspace, for two sessions with the same name. |
+
+`connect.spec.ts` covers a token, no token, a wrong token, a rotated token, resume, background and detach. The suite starts Chromium itself and connects to it with remote debugging: a browser that Playwright launches with a pipe does not take the connect page URL from the client. The windows are visible, because the client cannot reach a headless browser.

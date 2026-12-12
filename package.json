@@ -19,11 +19,15 @@
     "eslint": "eslint --cache",
     "build": "vite build",
     "watch": "vite build --watch --minify=false",
-    "tsc": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json"
+    "tsc": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json && tsc -p tsconfig.tests.json",
+    "test": "npm run build && playwright test"
   },
   "devDependencies": {
+    "@playwright/cli": "0.1.26",
+    "@playwright/test": "1.66.0",
     "@stylistic/eslint-plugin": "5.10.0",
     "@types/chrome": "0.2.0",
+    "@types/node": "24.19.5",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@typescript-eslint/eslint-plugin": "8.74.0",
