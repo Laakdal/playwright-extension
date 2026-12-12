@@ -75,6 +75,21 @@ test('no token shows the picker and Allow, and attach waits for the click', asyn
   expect((await run.done).code).toBe(0);
 });
 
+test('Allow still connects after Chrome stops the idle service worker', async ({ chrome, cli }) => {
+  const run = cli.attach(cli.session());
+
+  await expect.poll(() => chrome.connectPage()).toBeDefined();
+  const page = chrome.connectPage()!;
+  await expect(page.getByRole('button', { name: 'Allow' })).toBeVisible();
+  // Chrome stops an idle service worker after about 30 seconds, but never while a debugger is attached, as the harness is.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.stopAllWorkers');
+
+  await page.getByRole('button', { name: 'Allow' }).click();
+  expect((await run.done).code).toBe(0);
+});
+
 test('a wrong token is refused without a picker', async ({ chrome, cli }) => {
   const result = await cli.attach(cli.session(), { token: 'not-the-token', connectTimeoutMs: 5_000 }).done;
 
