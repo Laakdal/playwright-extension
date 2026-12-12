@@ -82,7 +82,7 @@ const ConnectApp: React.FC = () => {
 
   const connect = useCallback(async (selection: Selection) => {
     setCandidates(null);
-    const response = await chrome.runtime.sendMessage<PageMessage>({ type: 'connect', options, selection }).catch(e => ({ error: String(e) }));
+    const response = await chrome.runtime.sendMessage<PageMessage>({ type: 'connect', mcpRelayUrl: params.get('mcpRelayUrl')!, options, selection }).catch(e => ({ error: String(e) }));
     if (response?.success)
       setStatus({ type: 'connected', message: `"${options.clientName}" connected.` });
     else
@@ -129,7 +129,7 @@ const ConnectApp: React.FC = () => {
       await connect(selection);
     };
     void start();
-    // The service worker holds the pending request and stops after 30s without messages.
+    // The service worker rejects the client when this page closes, but only while it runs, and it stops after 30s without messages.
     const keepalive = setInterval(() => void chrome.runtime.sendMessage<PageMessage>({ type: 'keepalive' }).catch(() => {}), 20_000);
     return () => clearInterval(keepalive);
   }, [connect]);

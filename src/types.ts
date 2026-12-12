@@ -51,7 +51,7 @@ export type SessionStatus = {
 export type PageMessage =
   | { type: 'connectionRequested', mcpRelayUrl: string }
   | { type: 'getCandidates' }
-  | { type: 'connect', options: SessionOptions, selection: Selection }
+  | { type: 'connect', mcpRelayUrl: string, options: SessionOptions, selection: Selection }
   | { type: 'keepalive' }
   | { type: 'getStatus' }
   | { type: 'disconnect', sessionId: number };
